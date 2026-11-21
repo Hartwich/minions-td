@@ -1,5 +1,7 @@
 import Phaser from "phaser";
+import { normalizeLanguage, type SupportedLanguage } from "@open-party-lab/game-core";
 import { minionsTdManifest } from "../manifest.js";
+import { getMinionsTdText } from "../runtimeText.js";
 
 /**
  * Round intro and result screens for MinionsTD.
@@ -45,27 +47,10 @@ interface ScoreEntryLike {
 interface RoundScreenState {
   phase: string | null;
   message: string | null;
-  language: "de" | "en";
+  language: SupportedLanguage;
   players: Array<{ id: string; name: string }>;
   entries: ScoreEntryLike[];
 }
-
-const copy = {
-  de: {
-    getReady: "Gleich geht es los",
-    roundOver: "Runde vorbei",
-    standings: "PUNKTESTAND",
-    noPoints: "Noch keine Punkte.",
-    waiting: "Bereit melden fuer die naechste Runde."
-  },
-  en: {
-    getReady: "Starting shortly",
-    roundOver: "Round over",
-    standings: "STANDINGS",
-    noPoints: "No points yet.",
-    waiting: "Ready up for the next round."
-  }
-};
 
 /** Narrows the loosely typed host state this scene receives. */
 function readState(input: unknown): RoundScreenState {
@@ -104,7 +89,7 @@ function readState(input: unknown): RoundScreenState {
   return {
     phase,
     message: typeof state.game?.message === "string" ? state.game.message : null,
-    language: state.room?.language === "en" ? "en" : "de",
+    language: normalizeLanguage(state.room?.language),
     players,
     entries
   };
@@ -174,7 +159,7 @@ function addText(
 
 function renderIntro(scene: Phaser.Scene, state: RoundScreenState): void {
   const layer = openOverlay(scene);
-  const words = copy[state.language];
+  const words = getMinionsTdText(state.language);
 
   addText(
     scene,
@@ -196,7 +181,7 @@ function renderIntro(scene: Phaser.Scene, state: RoundScreenState): void {
     layer,
     scene.scale.width / 2,
     scene.scale.height / 2 + 24,
-    state.message ?? words.getReady,
+    state.message ?? words.starting,
     {
       fontFamily: theme.bodyFont,
       fontSize: "24px",
@@ -209,12 +194,12 @@ function renderIntro(scene: Phaser.Scene, state: RoundScreenState): void {
 
 function renderResult(scene: Phaser.Scene, state: RoundScreenState): void {
   const layer = openOverlay(scene);
-  const words = copy[state.language];
+  const words = getMinionsTdText(state.language);
   const nameById = new Map(state.players.map((player) => [player.id, player.name]));
   const panelWidth = Math.min(760, scene.scale.width - 120);
   const panelX = (scene.scale.width - panelWidth) / 2;
 
-  addText(scene, layer, panelX, 64, words.roundOver, {
+  addText(scene, layer, panelX, 64, words.ended, {
     fontFamily: theme.titleFont,
     fontSize: "44px",
     color: theme.ink
@@ -292,7 +277,7 @@ function renderResult(scene: Phaser.Scene, state: RoundScreenState): void {
     });
   });
 
-  addText(scene, layer, panelX, listTop + visible.length * rowHeight + 18, words.waiting, {
+  addText(scene, layer, panelX, listTop + visible.length * rowHeight + 18, words.ready, {
     fontFamily: theme.bodyFont,
     fontSize: "16px",
     color: theme.muted

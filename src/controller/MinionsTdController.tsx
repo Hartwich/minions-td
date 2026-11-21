@@ -1,4 +1,5 @@
 import type { SupportedLanguage } from "@open-party-lab/game-core";
+import { getMinionsTdText } from "../runtimeText.js";
 import type {
   MinionsTdPlayerBoardState,
   MinionsTdState,
@@ -140,62 +141,34 @@ interface ControllerGameRenderContext {
   onInput(input: unknown): void;
 }
 
-const towerDescriptionsEn: Record<string, string> = {
-  "guard-cannon": "Affordable all-round tower with solid upgrades.",
-  "emp-emitter": "Slows enemies and supports nearby towers.",
-  "burst-cannon": "Deals area damage against groups.",
-  "missile-silo": "Fires homing rockets with a large blast radius.",
-  "tesla-coil": "Very high fire rate with strong single-target damage.",
-  "ion-cannon": "Extremely expensive, but with enormous range and damage."
-};
-
-const enemyDescriptionsEn: Record<string, string> = {
-  glint: "Weak starter minion with self-healing.",
-  bulwark: "Early tank with EMP protection.",
-  swiftstar: "Fast minion for early breakthroughs.",
-  ironray: "Sturdy midgame minion with heavy armor.",
-  verdantis: "Heals itself and survives scattered defenses well.",
-  pulsefang: "Tough attacker that cannot be slowed.",
-  rushclaw: "Fast and stable, ideal for pressure.",
-  stonebeak: "Slow, highly durable income minion.",
-  grimtalon: "Tough regeneration minion for longer paths.",
-  shockfin: "Fast, sturdy, and resistant to EMP.",
-  "viper-x": "Very fast and much tougher than expected.",
-  colossar: "Massive armor breaker with enormous durability.",
-  stormlord: "Heavy armor combined with healing.",
-  ashdrake: "Fast endgame minion with EMP resistance.",
-  flashreign: "Extremely fast nightmare for every defense.",
-  hivecore: "Boss unit that spawns additional minions."
-};
-
-function formatPhaseLabel(phase: string | undefined, en: boolean): string {
+function formatPhaseLabel(phase: string | undefined, text: ReturnType<typeof getMinionsTdText>): string {
   switch (phase) {
     case "round_intro":
-      return "Intro";
+      return text.intro;
     case "countdown":
-      return "Countdown";
+      return text.countdown;
     case "playing":
-      return en ? "Playing" : "Spielen";
+      return text.playing;
     case "locked":
-      return en ? "Locked" : "Gesperrt";
+      return text.locked;
     case "result":
-      return en ? "Result" : "Ergebnis";
+      return text.result;
     case "scoreboard":
-      return "Scoreboard";
+      return text.standings;
     case "finished":
-      return en ? "Finished" : "Fertig";
+      return text.finished;
     default:
-      return en ? "Waiting" : "Warten";
+      return text.waiting;
   }
 }
 
-function toTowerCatalogEntry(entry: MinionsTdTowerCatalogEntry, en: boolean): TowerDefenseCatalogTowerModel {
+function toTowerCatalogEntry(entry: MinionsTdTowerCatalogEntry): TowerDefenseCatalogTowerModel {
   const baseLevel = entry.levels[0];
 
   return {
     id: entry.id,
     displayName: entry.displayName,
-    description: en ? towerDescriptionsEn[entry.id] ?? entry.description : entry.description,
+    description: entry.description,
     color: entry.color,
     iconPath: entry.iconPath,
     cost: entry.cost,
@@ -355,7 +328,7 @@ export function buildMinionsTdControllerModel(
   const gameState = (context.state.game?.state ?? null) as MinionsTdState | null;
   const phase = context.state.game?.phase;
   const language = context.state.room?.language;
-  const en = language === "en";
+  const text = getMinionsTdText(language);
   const currentPlayerId = context.state.player?.id ?? "";
   const currentPlayer = gameState?.players.find((player) => player.playerId === currentPlayerId) ?? null;
   const currentPlayerView = currentPlayer ? resolvePlayerView(currentPlayer) : null;
@@ -370,19 +343,11 @@ export function buildMinionsTdControllerModel(
     kind: "tower_defense",
     language,
     title: "MinionsTD",
-    subtitle: `${formatPhaseLabel(phase, en)} | ${context.state.room?.code ?? "----"}`,
+    subtitle: `${formatPhaseLabel(phase, text)} | ${context.state.room?.code ?? "----"}`,
     helperText:
       gameState?.result.outcome === "finished"
-        ? en
-          ? "Round finished. Keep building for the next wave or wait for the next start."
-          : "Runde beendet. Baue weiter fuer die naechste Welle oder warte auf den naechsten Start."
-        : currentPlayer
-          ? en
-            ? "Tap your map, choose a build slot, and manage towers plus sends from here."
-            : "Tippe direkt auf deine Map, waehle einen Bauplatz und steuere Tower sowie Sends von hier."
-          : en
-            ? "Waiting for the round to start."
-            : "Warte auf den Start der Runde.",
+        ? text.ended
+        : currentPlayer ? text.controls : text.waitingRound,
     disabled,
     buildDisabled,
     sendDisabled,
@@ -393,17 +358,17 @@ export function buildMinionsTdControllerModel(
     nextTargetPlayer: nextTargetPlayer ? resolvePlayerView(nextTargetPlayer) : null,
     map: {
       id: gameState?.map.id ?? "unknown",
-      name: gameState?.map.name ?? (en ? "Map" : "Karte"),
+      name: gameState?.map.name ?? text.map,
       cols: gameState?.map.cols ?? 0,
       rows: gameState?.map.rows ?? 0,
       pathCells: gameState?.map.pathCells ?? [],
       buildSlots: resolveSlots(gameState ?? emptyMinionsTdState, currentPlayer)
     },
-    towerCatalog: towerCatalog.map((entry) => toTowerCatalogEntry(entry, en)),
+    towerCatalog: towerCatalog.map(toTowerCatalogEntry),
     enemyCatalog: sortMinionsTdEnemiesByPressure(enemyCatalog).map((entry) => ({
       id: entry.id,
       displayName: entry.displayName,
-      description: en ? enemyDescriptionsEn[entry.id] ?? entry.description : entry.description,
+      description: entry.description,
       color: entry.color,
       iconPath: entry.iconPath,
       sendCost: entry.sendCost,

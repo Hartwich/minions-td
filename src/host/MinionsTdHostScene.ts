@@ -1,6 +1,7 @@
 import Phaser from "phaser";
 import type { SupportedLanguage } from "@open-party-lab/game-core";
 import type { MinionsTdState } from "../protocol.js";
+import { getMinionsTdText } from "../runtimeText.js";
 import {
   buildMinionsTdPanelHeader,
   createMinionsTdStaticLayer,
@@ -114,7 +115,7 @@ export class MinionsTdHostScene extends Phaser.Scene {
     this.subtitleText = this.add.text(
       12,
       36,
-      client.getState().preferredLanguage === "en" ? "Waiting for an active round" : "Warte auf eine laufende Runde",
+      getMinionsTdText(client.getState().preferredLanguage).waitingRound,
       {
       fontFamily: hostTheme.bodyFont,
       fontSize: "15px",
@@ -251,11 +252,10 @@ export class MinionsTdHostScene extends Phaser.Scene {
   }
 
   private refreshTexts(state: MinionsTdState, roomCode: string, phase: string | undefined, language?: SupportedLanguage): void {
-    const en = language === "en";
     this.setTextIfChanged(this.titleText!, "MinionsTD");
     this.setTextIfChanged(
       this.subtitleText!,
-      `${en ? "Room" : "Raum"} ${roomCode}`
+      `${getMinionsTdText(language).room} ${roomCode}`
     );
     void phase;
 
@@ -283,10 +283,10 @@ export class MinionsTdHostScene extends Phaser.Scene {
       this.lastTextRefreshAtMs = 0;
       this.staticRedrawCount = 0;
       this.setTextIfChanged(this.titleText, "MinionsTD");
-      const en = language === "en";
+      const text = getMinionsTdText(language);
       this.setTextIfChanged(
         this.subtitleText,
-        `${en ? "Room" : "Raum"} ${roomCode} | Phase ${phase ?? "unknown"} | ${en ? "Waiting for game data" : "Warte auf Spieldaten"}`
+        `${text.room} ${roomCode} | ${text.waitingData}`
       );
       for (const text of this.panelHeaderTexts) {
         this.setTextIfChanged(text, "");

@@ -21,6 +21,8 @@ import type {
   MinionsTdState
 } from "../protocol.js";
 import { minionsTdManifest } from "../manifest.js";
+import { localizeMinionsTdContent } from "../contentText.js";
+import { getMinionsTdText } from "../runtimeText.js";
 import {
   minionsTdConfig,
   minionsTdRoomSettingKeys,
@@ -561,8 +563,8 @@ function finishMatch(
   winnerPlayer: MinionsTdRuntimePlayerBoardState | undefined,
   reason: "last_player_standing" | "time_limit"
 ): MinionsTdRuntimeState {
-  const en = state.language === "en";
-  const winnerName = winnerPlayer?.name ?? (en ? "Nobody" : "Niemand");
+  const text = getMinionsTdText(state.language);
+  const winnerName = winnerPlayer?.name ?? text.nobody;
   return transitionRoundState(
     {
       ...state,
@@ -579,8 +581,8 @@ function finishMatch(
     {
       message:
         reason === "time_limit"
-          ? en ? `${winnerName} wins after time runs out.` : `${winnerName} gewinnt nach Zeit.`
-          : en ? `${winnerName} survives the longest.` : `${winnerName} ueberlebt am laengsten.`,
+          ? text.timeLimit(winnerName)
+          : text.lastAlive(winnerName),
       durationMs: 1_400
     }
   );
@@ -592,10 +594,6 @@ function canModifyTowers(phase: MinionsTdRuntimeState["phase"]): boolean {
 
 function canSendEnemies(phase: MinionsTdRuntimeState["phase"]): boolean {
   return phase === "playing";
-}
-
-function buildPreparationMessage(mapName: string, en = false): string {
-  return en ? `Preparing MinionsTD on ${mapName}.` : `MinionsTD auf ${mapName} wird vorbereitet.`;
 }
 
 function clampLobbyNumber(
@@ -640,14 +638,13 @@ export const minionsTdServerGame: ServerGame<MinionsTdRuntimeState, MinionsTdInp
   createInitialState(context) {
     const gamePlayers = context.players.slice(0, minionsTdConfig.maxPlayers);
     const selectedMap = resolveConfiguredMap(context);
-    const en = context.language === "en";
     const startingLives = resolveConfiguredStartingLives(context);
     const startingGold = resolveConfiguredStartingGold(context);
 
     return {
       ...createBaseRoundState("round_intro", context.now, {
         durationMs: phaseTimings.roundIntroMs,
-        message: buildPreparationMessage(selectedMap.name, en)
+        message: getMinionsTdText(context.language).preparation(selectedMap.name)
       }),
       language: context.language,
       map: selectedMap,
@@ -734,9 +731,7 @@ export const minionsTdServerGame: ServerGame<MinionsTdRuntimeState, MinionsTdInp
       context.now,
       {
         startedAt: context.now,
-        message: state.language === "en"
-          ? `Map ${state.map.name} is live. Build, upgrade, and send minions.`
-          : `Map ${state.map.name} ist live. Bauen, upgraden und Minions schicken.`
+        message: getMinionsTdText(state.language).mapLive(state.map.name)
       }
     );
   },
@@ -794,11 +789,12 @@ export const minionsTdServerGame: ServerGame<MinionsTdRuntimeState, MinionsTdInp
         alivePlayerIds: resolveMinionsTdAlivePlayerIds(players),
         nextEnemyId: state.nextEnemyId + 1,
         updatedAt: input.sentAt ?? context.now,
-        message:
-          state.language === "en"
-            ? `${actingPlayer.name} sends ${enemyDefinition.displayName} to ${players[targetIndex].name} and raises income to ${nextActingPlayer.incomeTickValue} gold per tick.`
-            : `${actingPlayer.name} schickt ${enemyDefinition.displayName} an ${players[targetIndex].name} ` +
-              `und erhoeht das Einkommen auf ${nextActingPlayer.incomeTickValue} Gold pro Tick.`
+        message: getMinionsTdText(state.language).sent(
+          actingPlayer.name,
+          localizeMinionsTdContent(enemyDefinition, state.language).displayName,
+          players[targetIndex].name,
+          nextActingPlayer.incomeTickValue
+        )
       };
     }
 
@@ -954,7 +950,7 @@ export const minionsTdServerGame: ServerGame<MinionsTdRuntimeState, MinionsTdInp
   buildScore(state) {
     return resolvePlacements(state.players).map((entry) => ({
       ...entry,
-      reason: state.language === "en" ? "MinionsTD placement" : "MinionsTD Platzierung"
+      reason: getMinionsTdText(state.language).placement
     }));
   },
   toPublicState(state) {

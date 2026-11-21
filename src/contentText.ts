@@ -1,3 +1,5 @@
+import { additionalContentText } from "./additionalContentText.js";
+
 /** Presentation-only localization. Catalog identifiers and combat values stay unchanged. */
 const english: Readonly<Record<string, string>> = {
   "Guenstiger Allround-Turm mit soliden Upgrades.": "An affordable all-round tower with dependable upgrades.",
@@ -59,12 +61,20 @@ const german: Readonly<Record<string, string>> = {
   "Ultimate": "Ultimativ"
 };
 const fields = new Set(["displayName", "description", "role", "targeting", "trait"]);
-export function localizeMinionsTdContent<T>(value: T, language?: "de" | "en"): T {
-  const text = language === "en" ? english : german;
+export function localizeMinionsTdContent<T>(value: T, language?: import("@open-party-lab/game-core").SupportedLanguage): T {
   if (Array.isArray(value)) return value.map(entry => localizeMinionsTdContent(entry, language)) as T;
   if (!value || typeof value !== "object") return value;
   return Object.fromEntries(Object.entries(value).map(([key, entry]) => [key,
-    typeof entry === "string" && fields.has(key) ? text[entry] ?? entry
+    typeof entry === "string" && fields.has(key) ? localizeField(entry, language)
       : entry && typeof entry === "object" ? localizeMinionsTdContent(entry, language) : entry
   ])) as T;
+}
+
+function localizeField(value: string, language?: import("@open-party-lab/game-core").SupportedLanguage): string {
+  if (language === "de") return german[value] ?? value;
+  const fallback = english[value] ?? value;
+  if (language === "es" || language === "fr" || language === "pt-BR") {
+    return additionalContentText[language][fallback] ?? fallback;
+  }
+  return fallback;
 }

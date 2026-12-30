@@ -1,11 +1,13 @@
 import { localizeMinionsTdContent } from "../contentText.js";
 import type { BaseRoundState, GamePlayerSummary, SupportedLanguage } from "@open-party-lab/game-core";
 import type {
+  MinionsTdEnemyCatalogEntry,
   MinionsTdEnemyState,
   MinionsTdPlayerBoardState,
   MinionsTdProjectileState,
   MinionsTdResultState,
   MinionsTdState,
+  MinionsTdTowerCatalogEntry,
   MinionsTdTowerState
 } from "../protocol.js";
 import { minionsTdConfig, minionsTdEnemyCatalog, minionsTdTowerCatalog } from "./minionsTdConfig.js";
@@ -37,6 +39,29 @@ const minionsTdControllerTowerCatalog = minionsTdTowerCatalog.map((entry) => ({
     ...level
   }))
 }));
+
+const localizedTowerCatalogCache = new Map<SupportedLanguage, MinionsTdTowerCatalogEntry[]>();
+const localizedEnemyCatalogCache = new Map<SupportedLanguage, MinionsTdEnemyCatalogEntry[]>();
+
+function getLocalizedTowerCatalog(language: SupportedLanguage): MinionsTdTowerCatalogEntry[] {
+  const cached = localizedTowerCatalogCache.get(language);
+  if (cached) {
+    return cached;
+  }
+  const localized = localizeMinionsTdContent(minionsTdControllerTowerCatalog, language);
+  localizedTowerCatalogCache.set(language, localized);
+  return localized;
+}
+
+function getLocalizedEnemyCatalog(language: SupportedLanguage): MinionsTdEnemyCatalogEntry[] {
+  const cached = localizedEnemyCatalogCache.get(language);
+  if (cached) {
+    return cached;
+  }
+  const localized = localizeMinionsTdContent(minionsTdControllerEnemyCatalog, language);
+  localizedEnemyCatalogCache.set(language, localized);
+  return localized;
+}
 
 const minionsTdControllerEnemyCatalog = minionsTdEnemyCatalog.map((entry) => ({
   ...entry
@@ -142,7 +167,7 @@ export function rankMinionsTdPlayers(
 export function toPublicMinionsTdState(state: MinionsTdRuntimeState): MinionsTdState {
   return {
     map: state.map,
-    availableMaps: state.availableMaps.map((map) => ({
+    availableMaps: state.phase === "playing" ? [] : state.availableMaps.map((map) => ({
       ...map,
       pathCells: map.pathCells.map((cell) => ({ ...cell })),
       buildSlots: map.buildSlots.map((slot) => ({ ...slot }))
@@ -152,8 +177,8 @@ export function toPublicMinionsTdState(state: MinionsTdRuntimeState): MinionsTdS
     remainingMs: state.remainingMs,
     startingLives: state.startingLives,
     startingGold: state.startingGold,
-    towerCatalog: localizeMinionsTdContent([...minionsTdTowerCatalog], state.language),
-    enemyCatalog: localizeMinionsTdContent([...minionsTdEnemyCatalog], state.language),
+    towerCatalog: getLocalizedTowerCatalog(state.language),
+    enemyCatalog: getLocalizedEnemyCatalog(state.language),
     players: state.players.map((player) => ({
       playerId: player.playerId,
       name: player.name,
@@ -200,8 +225,8 @@ export function toControllerMinionsTdState(
     remainingMs: state.remainingMs,
     startingLives: state.startingLives,
     startingGold: state.startingGold,
-    towerCatalog: localizeMinionsTdContent(minionsTdControllerTowerCatalog, state.language),
-    enemyCatalog: localizeMinionsTdContent(minionsTdControllerEnemyCatalog, state.language),
+    towerCatalog: getLocalizedTowerCatalog(state.language),
+    enemyCatalog: getLocalizedEnemyCatalog(state.language),
     players: state.players.map((player) => {
       const isCurrentPlayer = player.playerId === currentPlayerId;
 
@@ -214,7 +239,8 @@ export function toControllerMinionsTdState(
         alive: player.alive,
         towers: isCurrentPlayer
           ? player.towers.map(({ totalInvested: _totalInvested, ...tower }) => ({
-              ...localizeMinionsTdContent(tower, state.language)
+              ...localizeMinionsTdContent(tower, state.language),
+              cooldownRemainingMs: 0
             }))
           : [],
         enemies: [],

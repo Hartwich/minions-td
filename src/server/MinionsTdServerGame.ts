@@ -788,7 +788,7 @@ export const minionsTdServerGame: ServerGame<MinionsTdRuntimeState, MinionsTdInp
         players,
         alivePlayerIds: resolveMinionsTdAlivePlayerIds(players),
         nextEnemyId: state.nextEnemyId + 1,
-        updatedAt: input.sentAt ?? context.now,
+        updatedAt: context.now,
         message: getMinionsTdText(state.language).sent(
           actingPlayer.name,
           localizeMinionsTdContent(enemyDefinition, state.language).displayName,
@@ -835,7 +835,7 @@ export const minionsTdServerGame: ServerGame<MinionsTdRuntimeState, MinionsTdInp
         ...state,
         players,
         nextTowerId: state.nextTowerId + 1,
-        updatedAt: input.sentAt ?? context.now
+        updatedAt: context.now
       };
     }
 
@@ -885,7 +885,7 @@ export const minionsTdServerGame: ServerGame<MinionsTdRuntimeState, MinionsTdInp
       return {
         ...state,
         players,
-        updatedAt: input.sentAt ?? context.now
+        updatedAt: context.now
       };
     }
 
@@ -897,7 +897,7 @@ export const minionsTdServerGame: ServerGame<MinionsTdRuntimeState, MinionsTdInp
       return {
         ...state,
         players,
-        updatedAt: input.sentAt ?? context.now
+        updatedAt: context.now
       };
     }
 

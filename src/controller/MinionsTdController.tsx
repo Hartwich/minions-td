@@ -227,7 +227,7 @@ function resolveTowerView(
     range: tower.range,
     fireRateMs: tower.fireRateMs,
     color: tower.color,
-    cooldownRemainingMs: tower.cooldownRemainingMs,
+    cooldownRemainingMs: 0,
     investedGold,
     upgradeCost,
     sellValue: resolveMinionsTdSellValue(investedGold, catalog?.sellRefundRatio ?? 0.5),

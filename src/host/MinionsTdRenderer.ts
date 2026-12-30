@@ -65,10 +65,18 @@ export const emptyMinionsTdStaticLayerMetrics: MinionsTdStaticLayerMetrics = {
   textureBuildCount: 0
 };
 
+const colorCache = new Map<string, number>();
+
 const buildSlotLookupCache = new Map<string, Map<string, MinionsTdMapState["buildSlots"][number]>>();
 
 function toColor(color: string): number {
-  return Phaser.Display.Color.HexStringToColor(color).color;
+  const cached = colorCache.get(color);
+  if (cached !== undefined) {
+    return cached;
+  }
+  const resolved = Phaser.Display.Color.HexStringToColor(color).color;
+  colorCache.set(color, resolved);
+  return resolved;
 }
 
 function clamp(value: number, min: number, max: number): number {
@@ -507,7 +515,8 @@ function drawProjectileImpact(
   targetX: number,
   targetY: number,
   cellSize: number,
-  progress: number
+  progress: number,
+  performanceMode = false
 ): void {
   if (!projectile.splashRadius || progress < 0.72) {
     return;
@@ -517,9 +526,11 @@ function drawProjectileImpact(
   const radius = Math.max(4, projectile.splashRadius * cellSize * (0.82 + impactProgress * 0.18));
   const color = toColor(projectile.color);
 
-  graphics.fillStyle(color, 0.08 + (1 - impactProgress) * 0.08);
-  graphics.fillCircle(targetX, targetY, radius);
-  graphics.lineStyle(2, color, 0.34 + (1 - impactProgress) * 0.22);
+  if (!performanceMode) {
+    graphics.fillStyle(color, 0.08 + (1 - impactProgress) * 0.08);
+    graphics.fillCircle(targetX, targetY, radius);
+  }
+  graphics.lineStyle(performanceMode ? 1.5 : 2, color, 0.34 + (1 - impactProgress) * 0.22);
   graphics.strokeCircle(targetX, targetY, radius);
 }
 
@@ -531,9 +542,17 @@ function drawBeamProjectile(
   targetX: number,
   targetY: number,
   radius: number,
-  alpha: number
+  alpha: number,
+  performanceMode = false
 ): void {
   const color = toColor(projectile.color);
+  if (performanceMode) {
+    graphics.lineStyle(Math.max(1.5, radius * 0.75), color, alpha * 0.9);
+    graphics.lineBetween(startX, startY, targetX, targetY);
+    graphics.fillStyle(color, alpha * 0.9);
+    graphics.fillCircle(targetX, targetY, Math.max(2, radius * 0.95));
+    return;
+  }
   const width = projectile.style === "heavy_beam" ? Math.max(4, radius * 1.9) : Math.max(1.2, radius * 0.62);
 
   graphics.lineStyle(width, color, alpha * (projectile.style === "heavy_beam" ? 0.82 : 0.68));
@@ -552,9 +571,17 @@ function drawArcProjectile(
   targetX: number,
   targetY: number,
   radius: number,
-  alpha: number
+  alpha: number,
+  performanceMode = false
 ): void {
   const color = toColor(projectile.color);
+  if (performanceMode) {
+    graphics.lineStyle(Math.max(1.5, radius * 0.75), color, alpha * 0.9);
+    graphics.lineBetween(startX, startY, targetX, targetY);
+    graphics.fillStyle(color, alpha * 0.9);
+    graphics.fillCircle(targetX, targetY, Math.max(2, radius * 0.95));
+    return;
+  }
   const dx = targetX - startX;
   const dy = targetY - startY;
   const length = Math.max(1, Math.hypot(dx, dy));
@@ -663,7 +690,8 @@ function drawProjectiles(
   mapRect: MinionsTdPanelRect,
   map: MinionsTdMapState,
   projectiles: MinionsTdPlayerBoardState["projectiles"],
-  rotationQuarterTurns: number
+  rotationQuarterTurns: number,
+  performanceMode = false
 ): void {
   if (projectiles.length === 0) {
     return;
@@ -691,12 +719,12 @@ function drawProjectiles(
     } else if (projectile.style === "rocket") {
       drawRocketProjectile(graphics, projectile, startX, startY, targetX, targetY, radius, progress, alpha);
     } else if (projectile.style === "arc") {
-      drawArcProjectile(graphics, projectile, startX, startY, targetX, targetY, radius, alpha);
+      drawArcProjectile(graphics, projectile, startX, startY, targetX, targetY, radius, alpha, performanceMode);
     } else {
       drawBeamProjectile(graphics, projectile, startX, startY, targetX, targetY, radius, alpha);
     }
 
-    drawProjectileImpact(graphics, projectile, targetX, targetY, cellSize, progress);
+    drawProjectileImpact(graphics, projectile, targetX, targetY, cellSize, progress, performanceMode);
   }
 }
 
@@ -785,7 +813,8 @@ export function drawMinionsTdDynamicState(
   graphics: Phaser.GameObjects.Graphics,
   scene: Phaser.Scene,
   state: MinionsTdState,
-  layout: MinionsTdPanelLayout
+  layout: MinionsTdPanelLayout,
+  performanceMode = false
 ): void {
   graphics.clear();
 
@@ -798,7 +827,7 @@ export function drawMinionsTdDynamicState(
     }
 
     const rotationQuarterTurns = layout.rotationQuarterTurns[index] ?? 0;
-    drawProjectiles(graphics, mapRect, state.map, player.projectiles, rotationQuarterTurns);
+    drawProjectiles(graphics, mapRect, state.map, player.projectiles, rotationQuarterTurns, performanceMode);
 
     for (const tower of player.towers) {
       drawTower(scene, graphics, mapRect, state.map, tower, rotationQuarterTurns);
@@ -813,7 +842,8 @@ export function drawMinionsTdDynamicState(
 export function drawMinionsTdEnemyHealthBars(
   graphics: Phaser.GameObjects.Graphics,
   state: MinionsTdState,
-  layout: MinionsTdPanelLayout
+  layout: MinionsTdPanelLayout,
+  performanceMode = false
 ): void {
   graphics.clear();
 

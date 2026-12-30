@@ -10,10 +10,8 @@ import {
   destroyMinionsTdSpriteLayer,
   drawMinionsTdDynamicState,
   drawMinionsTdEnemyHealthBars,
-  emptyMinionsTdStaticLayerMetrics,
   type MinionsTdPanelLayout,
   type MinionsTdStaticLayer,
-  type MinionsTdStaticLayerMetrics,
   hideMinionsTdStaticLayer,
   hideMinionsTdSpriteLayer,
   resolveMinionsTdPanelLayout,
@@ -26,6 +24,7 @@ import { bindPlatformTheme, tokens } from "./platformTheme.js";
 
 const minionsTdTextRefreshMs = 200;
 const minionsTdRenderIntervalMs = 1000 / 30;
+const minionsTdPerfRenderIntervalMs = 50;
 const hostTheme = {
   titleFont: '"Oxanium", "Arial", sans-serif',
   bodyFont: '"Nunito Sans", "Arial", sans-serif',
@@ -83,10 +82,11 @@ export class MinionsTdHostScene extends Phaser.Scene {
   private lastLayout: MinionsTdPanelLayout | null = null;
   private lastRenderStamp: string | null = null;
   private pendingRender?: PendingMinionsTdRender;
+  private lastRendered?: Omit<PendingMinionsTdRender, "renderStamp">;
   private lastFrameRenderAtMs = Number.NEGATIVE_INFINITY;
-  private lastStaticMetrics: MinionsTdStaticLayerMetrics = emptyMinionsTdStaticLayerMetrics;
   private lastTextRefreshAtMs = 0;
-  private staticRedrawCount = 0;
+  private performanceMode = false;
+  private performanceModeHandler?: (event: Event) => void;
 
   constructor() {
     super("MinionsTdHostScene");
@@ -99,6 +99,9 @@ export class MinionsTdHostScene extends Phaser.Scene {
   create(): void {
     bindPlatformTheme(this.registry);
     const client = this.registry.get("hostClient") as HostClientLike;
+    this.performanceMode =
+      typeof document !== "undefined" &&
+      document.documentElement.getAttribute("data-opl-performance-mode") === "1";
 
     this.cameras.main.setBackgroundColor(tokens().color.background);
     this.staticLayer = createMinionsTdStaticLayer(this);
@@ -161,7 +164,23 @@ export class MinionsTdHostScene extends Phaser.Scene {
       };
     });
 
+    this.scale.on(Phaser.Scale.Events.RESIZE, this.handleResize, this);
+
+    if (typeof window !== "undefined") {
+      this.performanceModeHandler = (event: Event) => {
+        this.performanceMode = Boolean(
+          (event as CustomEvent<{ enabled?: boolean }>).detail?.enabled
+        );
+      };
+      window.addEventListener("opl:performance-mode-change", this.performanceModeHandler);
+    }
+
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      if (typeof window !== "undefined" && this.performanceModeHandler) {
+        window.removeEventListener("opl:performance-mode-change", this.performanceModeHandler);
+        this.performanceModeHandler = undefined;
+      }
+      this.scale.off(Phaser.Scale.Events.RESIZE, this.handleResize, this);
       this.unsubscribe?.();
       this.unsubscribe = undefined;
       if (this.staticLayer) {
@@ -185,15 +204,29 @@ export class MinionsTdHostScene extends Phaser.Scene {
       this.lastLayout = null;
       this.lastRenderStamp = null;
       this.pendingRender = undefined;
+      this.lastRendered = undefined;
       this.lastFrameRenderAtMs = Number.NEGATIVE_INFINITY;
-      this.lastStaticMetrics = emptyMinionsTdStaticLayerMetrics;
       this.lastTextRefreshAtMs = 0;
-      this.staticRedrawCount = 0;
     });
   }
 
+  private handleResize(): void {
+    if (!this.lastRendered) {
+      return;
+    }
+    this.renderState(
+      this.lastRendered.state,
+      this.lastRendered.roomCode,
+      this.lastRendered.phase,
+      this.lastRendered.language
+    );
+  }
+
   update(time: number): void {
-    if (!this.pendingRender || time - this.lastFrameRenderAtMs < minionsTdRenderIntervalMs) {
+    const renderIntervalMs = this.performanceMode
+      ? minionsTdPerfRenderIntervalMs
+      : minionsTdRenderIntervalMs;
+    if (!this.pendingRender || time - this.lastFrameRenderAtMs < renderIntervalMs) {
       return;
     }
 
@@ -268,6 +301,7 @@ export class MinionsTdHostScene extends Phaser.Scene {
   }
 
   private renderState(state: MinionsTdState | null, roomCode: string, phase?: string, language?: SupportedLanguage): void {
+    this.lastRendered = { state, roomCode, phase, language };
     if (!this.staticLayer || !this.dynamicGraphics || !this.enemyHudGraphics || !this.titleText || !this.subtitleText) {
       return;
     }
@@ -279,9 +313,7 @@ export class MinionsTdHostScene extends Phaser.Scene {
       hideMinionsTdSpriteLayer(this.spriteLayer);
       this.lastStaticKey = null;
       this.lastLayout = null;
-      this.lastStaticMetrics = emptyMinionsTdStaticLayerMetrics;
       this.lastTextRefreshAtMs = 0;
-      this.staticRedrawCount = 0;
       this.setTextIfChanged(this.titleText, "MinionsTD");
       const text = getMinionsTdText(language);
       this.setTextIfChanged(
@@ -294,61 +326,29 @@ export class MinionsTdHostScene extends Phaser.Scene {
       return;
     }
 
-    const frameStart = performance.now();
     const staticKey = this.buildStaticKey(state);
-    let staticMs = 0;
-    let staticVectorMs = 0;
-    let staticStampMs = 0;
-    let layoutMs = 0;
     let staticRedraw = false;
-    let staticMetrics = this.lastStaticMetrics;
     let layout = this.lastLayout;
 
     if (!layout || staticKey !== this.lastStaticKey) {
-      const staticStart = performance.now();
       const staticResult = syncMinionsTdStaticLayer(this, this.staticLayer, state);
-      staticMs = performance.now() - staticStart;
-      staticVectorMs = staticResult.metrics.vectorRasterMs;
-      staticStampMs = staticResult.metrics.tileStampMs;
-      layoutMs = staticResult.metrics.layoutMs;
-      staticMetrics = staticResult.metrics;
       staticRedraw = true;
       layout = staticResult.layout;
       this.lastStaticKey = staticKey;
       this.lastLayout = layout;
-      this.lastStaticMetrics = staticMetrics;
-      this.staticRedrawCount += 1;
       this.syncPanelTextLayout(layout, state);
     }
 
     layout ??= resolveMinionsTdPanelLayout(this, state);
 
-    const dynamicStart = performance.now();
-    drawMinionsTdDynamicState(this.dynamicGraphics, this, state, layout);
+    drawMinionsTdDynamicState(this.dynamicGraphics, this, state, layout, this.performanceMode);
     drawMinionsTdEnemyHealthBars(this.enemyHudGraphics, state, layout);
-    const dynamicMs = performance.now() - dynamicStart;
-
-    const spriteStart = performance.now();
     syncMinionsTdSpriteLayer(this, this.spriteLayer, state, layout);
-    const spriteMs = performance.now() - spriteStart;
 
-    const textStart = performance.now();
-    if (staticRedraw || frameStart - this.lastTextRefreshAtMs >= minionsTdTextRefreshMs) {
+    const now = performance.now();
+    if (staticRedraw || now - this.lastTextRefreshAtMs >= minionsTdTextRefreshMs) {
       this.refreshTexts(state, roomCode, phase, language);
-      this.lastTextRefreshAtMs = frameStart;
+      this.lastTextRefreshAtMs = now;
     }
-    const textMs = performance.now() - textStart;
-    const totalMs = performance.now() - frameStart;
-
-    void totalMs;
-    void layoutMs;
-    void staticMs;
-    void staticVectorMs;
-    void staticStampMs;
-    void dynamicMs;
-    void spriteMs;
-    void textMs;
-    void staticMetrics;
-    void staticRedraw;
   }
 }

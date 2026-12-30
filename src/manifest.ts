@@ -69,6 +69,11 @@ export const minionsTdManifest = {
   ownsScreens: ["round_intro", "result"],
   visual: { accent: "#6e8b74", icon: "tower", eyebrow: "Tower Defense" },
   audio: { track: { profile: "strategy", bpm: 96, rootMidi: 43, masterGain: 0.16 } },
+  broadcast: {
+    hostStateIntervalMs: 33,
+    controllerStateIntervalMs: 120,
+    deferInputBroadcastToTick: false
+  },
 } as const satisfies GameManifest;
 
 export const manifest = minionsTdManifest;

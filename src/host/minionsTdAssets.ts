@@ -73,8 +73,6 @@ function generateStaticTileTextures(scene: Phaser.Scene): void {
 }
 
 export function loadMinionsTdAssets(scene: Phaser.Scene): void {
-  generateStaticTileTextures(scene);
-
   for (const towerId of towerIds) {
     const spriteKey = resolveMinionsTdTowerSpriteKey(towerId);
 
